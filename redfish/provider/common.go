@@ -61,7 +61,10 @@ type ServerStatusChecker struct {
 	Endpoint string
 	Interval int
 	Timeout  int
+	Connect  func() (*gofish.APIClient, error)
 }
+
+var serverStatusInitialDelay = 30 * time.Second
 
 // RedfishServerSchema to construct schema of redfish server
 func RedfishServerSchema() map[string]resourceSchema.Attribute {
@@ -383,31 +386,66 @@ func (p powerOperator) PowerOperation(resetType string, maximumWaitTime int64, c
 
 // Check checks iDRAC server status after provided interval until the provided timeout time
 func (s *ServerStatusChecker) Check(ctx context.Context) error {
-	var err error
 	addr, err := url.Parse(s.Endpoint)
 	if err != nil {
 		return err
 	}
+	port := addr.Port()
+	if port == "" {
+		port = addr.Scheme
+	}
+	hostPort := net.JoinHostPort(addr.Hostname(), port)
 
 	// Intial sleep until iDRAC reboot is triggered
-	time.Sleep(30 * time.Second)
+	if err := sleepCtx(ctx, serverStatusInitialDelay); err != nil {
+		return err
+	}
 
+	err = fmt.Errorf("server status was not checked within %d seconds", s.Timeout)
 	for start := time.Now(); time.Since(start) < (time.Duration(s.Timeout) * time.Second); {
 		tflog.Trace(ctx, "Checking server status...")
-		time.Sleep(time.Duration(s.Interval) * time.Second)
-		_, err = net.Dial("tcp", net.JoinHostPort(addr.Hostname(), addr.Scheme))
-		if err != nil {
+		if ctxErr := sleepCtx(ctx, time.Duration(s.Interval)*time.Second); ctxErr != nil {
+			return ctxErr
+		}
+		conn, dialErr := net.DialTimeout("tcp", hostPort, time.Duration(s.Interval+5)*time.Second)
+		if dialErr != nil {
+			err = dialErr
 			continue
 		}
-		_, err := getSystemResource(s.Service, "")
-		if err == nil {
+		_ = conn.Close()
+		if err = s.probe(); err == nil {
 			return nil
 		}
 		errctx := tflog.SetField(ctx, "error", err.Error())
 		tflog.Trace(errctx, "Site unreachable")
 	}
 
+	return fmt.Errorf("server %s did not become ready within %d seconds: %w", addr.Hostname(), s.Timeout, err)
+}
+
+func (s *ServerStatusChecker) probe() error {
+	if s.Connect == nil {
+		_, err := getSystemResource(s.Service, "")
+		return err
+	}
+	api, err := s.Connect()
+	if err != nil {
+		return err
+	}
+	defer api.Logout()
+	_, err = getSystemResource(api.Service, "")
 	return err
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // Checks whether the server generation is 17G and above

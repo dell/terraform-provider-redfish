@@ -167,6 +167,9 @@ func (r *managerResetResource) Create(ctx context.Context, req resource.CreateRe
 		Endpoint: activeServer.Endpoint.ValueString(),
 		Interval: defaultCheckInterval,
 		Timeout:  defaultCheckTimeout,
+		Connect: func() (*gofish.APIClient, error) {
+			return NewConfig(r.p, &plan.RedfishServer)
+		},
 	}
 	err = checker.Check(ctx)
 	if err != nil {
