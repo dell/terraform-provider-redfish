@@ -287,7 +287,7 @@ func certutils(params CertUtilsParam) (ok bool, summary string, details string) 
 		Interval: defaultCheckInterval,
 		Timeout:  defaultCheckTimeout,
 		Connect: func() (*gofish.APIClient, error) {
-			return NewConfig(params.pconfig, params.rserver)
+			return NewStatusProbeConfig(params.pconfig, params.rserver)
 		},
 	}
 	err = checker.Check(params.ctx)

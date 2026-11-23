@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2023-2026 Dell Inc., or its subsidiaries. All Rights Reserved.
+Copyright (c) Dell Inc. or its subsidiaries. All Rights Reserved.
 
 Licensed under the Mozilla Public License Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -231,21 +231,32 @@ func (p *redfishProvider) GetHTTPClient() *http.Client {
 // This method should be used by resources and data sources when creating gofish clients
 // that require per-connection TLS configuration based on ssl_insecure setting
 func (p *redfishProvider) GetHTTPClientWithTLS(sslInsecure bool) *http.Client {
-	// Create base transport with TLS configuration based on ssl_insecure parameter
-	baseTransport := &http.Transport{
+	// Wrap with retry transport
+	retryTransport := NewRetryableTransport(newTLSTransport(sslInsecure), p.RetryConfig)
+
+	return &http.Client{
+		Transport: retryTransport,
+		Timeout:   p.RetryConfig.TotalTimeout() + time.Minute,
+	}
+}
+
+// GetHTTPClientWithTLSNoRetry returns an HTTP client with the ssl_insecure TLS settings but without retry logic,
+// for callers that poll on their own schedule and must not block for RetryConfig.RetryInterval
+func (*redfishProvider) GetHTTPClientWithTLSNoRetry(sslInsecure bool, timeout time.Duration) *http.Client {
+	return &http.Client{
+		Transport: newTLSTransport(sslInsecure),
+		Timeout:   timeout,
+	}
+}
+
+// newTLSTransport creates a base transport with TLS configuration based on ssl_insecure parameter
+func newTLSTransport(sslInsecure bool) *http.Transport {
+	return &http.Transport{
 		TLSClientConfig: &tls.Config{
 			MinVersion: tls.VersionTLS12,
 			// #nosec G402 - InsecureSkipVerify is configurable via ssl_insecure parameter for user flexibility
 			InsecureSkipVerify: sslInsecure,
 		},
-	}
-
-	// Wrap with retry transport
-	retryTransport := NewRetryableTransport(baseTransport, p.RetryConfig)
-
-	return &http.Client{
-		Transport: retryTransport,
-		Timeout:   p.RetryConfig.TotalTimeout() + time.Minute,
 	}
 }
 

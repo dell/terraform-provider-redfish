@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/url"
 	"strconv"
 	"terraform-provider-redfish/gofish/dell"
@@ -65,6 +66,8 @@ type ServerStatusChecker struct {
 }
 
 var serverStatusInitialDelay = 30 * time.Second
+
+const statusProbeRequestTimeout = 30 * time.Second
 
 // RedfishServerSchema to construct schema of redfish server
 func RedfishServerSchema() map[string]resourceSchema.Attribute {
@@ -223,6 +226,20 @@ func getSystemResource(service *gofish.Service, sysid string) (*redfish.Computer
 // used to make any required API calls.
 // To-Do: Verify from plan modifier, if required implement wrapper for validation of unknown in redfish_server.
 func NewConfig(pconfig *redfishProvider, rserver *[]models.RedfishServer) (*gofish.APIClient, error) {
+	return connectWithHTTPClient(pconfig, rserver, pconfig.GetHTTPClientWithTLS) // Use retry-enabled HTTP client with TLS config
+}
+
+// NewStatusProbeConfig is NewConfig without the retry transport, for ServerStatusChecker probes that run while the
+// iDRAC webservices restart: a dropped connection fails fast and is re-polled at the checker interval.
+func NewStatusProbeConfig(pconfig *redfishProvider, rserver *[]models.RedfishServer) (*gofish.APIClient, error) {
+	return connectWithHTTPClient(pconfig, rserver, func(sslInsecure bool) *http.Client {
+		return pconfig.GetHTTPClientWithTLSNoRetry(sslInsecure, statusProbeRequestTimeout)
+	})
+}
+
+func connectWithHTTPClient(
+	pconfig *redfishProvider, rserver *[]models.RedfishServer, httpClient func(sslInsecure bool) *http.Client,
+) (*gofish.APIClient, error) {
 	if len(*rserver) == 0 {
 		return nil, fmt.Errorf("no provider block was found")
 	}
@@ -259,7 +276,7 @@ func NewConfig(pconfig *redfishProvider, rserver *[]models.RedfishServer) (*gofi
 		Username:   redfishClientUser,
 		Password:   redfishClientPass,
 		Insecure:   rserver1.SslInsecure.ValueBool(),
-		HTTPClient: pconfig.GetHTTPClientWithTLS(rserver1.SslInsecure.ValueBool()), // Use retry-enabled HTTP client with TLS config
+		HTTPClient: httpClient(rserver1.SslInsecure.ValueBool()),
 	}
 
 	api, err := gofish.Connect(clientConfig)
