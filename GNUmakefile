@@ -1,3 +1,5 @@
+# Copyright (c) 2022-2026 Dell Inc. or its subsidiaries. All Rights Reserved.
+
 PKG_NAME=redfish
 VERSION?=1.6.3
 TEST?=$$(go list ./... | grep -v 'vendor')
