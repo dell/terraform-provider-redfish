@@ -18,6 +18,24 @@ limitations under the License.
 All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html)
 
+# v1.6.3 (December, 2026)
+## Release Summary
+Bug fixes, security, and maintenance updates.
+
+## Features
+N/A
+
+### Others
+N/A
+
+## Enhancements
+- Update Go dependencies to address security vulnerabilities reported by Black Duck (`golang.org/x/net` v0.63.0, `golang.org/x/crypto` v0.59.0, `go-jose/v4` v4.1.9, `go-git/v5` v5.19.3, `goldmark` v1.8.7, `otel` v1.47.0)
+- Fix the data source and resource documentation links in the README
+
+## Bug Fixes
+- Fix `redfish_certificate` hanging for several minutes after importing or resetting the iDRAC TLS certificate. The iDRAC status check now opens a fresh session for each poll and returns an error on timeout, and the provider no longer retries the logout of the session invalidated by the webservices restart
+- Fix the iDRAC status check after a certificate import or reset waiting out the 90 second retry interval, which slowed `redfish_certificate` destroy
+
 # v1.6.2 (September, 2026)
 ## Release Summary
 Reliability, security, and maintenance updates.

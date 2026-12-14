@@ -42,7 +42,7 @@ This Terraform resource is used to update password for a user of the iDRAC Serve
 provider.tf
 ```terraform
 /*
-Copyright (c) 2022-2026 Dell Inc., or its subsidiaries. All Rights Reserved.
+Copyright (c) 2022-2026 Dell Inc. or its subsidiaries. All Rights Reserved.
 
 Licensed under the Mozilla Public License Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -61,7 +61,7 @@ limitations under the License.
 terraform {
   required_providers {
     redfish = {
-      version = "1.6.2"
+      version = "1.6.3"
       source  = "registry.terraform.io/dell/redfish"
     }
   }

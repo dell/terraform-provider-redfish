@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2023-2026 Dell Inc., or its subsidiaries. All Rights Reserved.
+Copyright (c) 2023-2026 Dell Inc. or its subsidiaries. All Rights Reserved.
 
 Licensed under the Mozilla Public License Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -33,6 +33,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
+	"github.com/stmcginnis/gofish"
 )
 
 const (
@@ -252,7 +253,12 @@ func certutils(params CertUtilsParam) (ok bool, summary string, details string) 
 		return false, "Error while getting active server", err.Error()
 	}
 	service := api.Service
-	defer api.Logout()
+	sessionDroppedByRestart := false
+	defer func() {
+		if !sessionDroppedByRestart {
+			api.Logout()
+		}
+	}()
 	managers, err := service.Managers()
 	if err != nil {
 		return false, "Couldn't retrieve managers from redfish API: ", err.Error()
@@ -272,6 +278,7 @@ func certutils(params CertUtilsParam) (ok bool, summary string, details string) 
 		}
 		return false, "Couldn't upload certificate from redfish API: ", string(body)
 	}
+	sessionDroppedByRestart = true
 
 	// Check iDRAC status
 	checker := ServerStatusChecker{
@@ -279,6 +286,9 @@ func certutils(params CertUtilsParam) (ok bool, summary string, details string) 
 		Endpoint: activeServer.Endpoint.ValueString(),
 		Interval: defaultCheckInterval,
 		Timeout:  defaultCheckTimeout,
+		Connect: func() (*gofish.APIClient, error) {
+			return NewStatusProbeConfig(params.pconfig, params.rserver)
+		},
 	}
 	err = checker.Check(params.ctx)
 	if err != nil {

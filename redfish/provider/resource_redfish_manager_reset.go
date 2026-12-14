@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2023-2025 Dell Inc., or its subsidiaries. All Rights Reserved.
+Copyright (c) 2023-2026 Dell Inc. or its subsidiaries. All Rights Reserved.
 
 Licensed under the Mozilla Public License Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -167,6 +167,9 @@ func (r *managerResetResource) Create(ctx context.Context, req resource.CreateRe
 		Endpoint: activeServer.Endpoint.ValueString(),
 		Interval: defaultCheckInterval,
 		Timeout:  defaultCheckTimeout,
+		Connect: func() (*gofish.APIClient, error) {
+			return NewStatusProbeConfig(r.p, &plan.RedfishServer)
+		},
 	}
 	err = checker.Check(ctx)
 	if err != nil {
